@@ -87,20 +87,17 @@ class LichSuPhatThuongSerializer(serializers.ModelSerializer):
 # ==========================================================
 
 class TamTruSerializer(serializers.ModelSerializer):
-    ten_nguoi_dang_ky = serializers.CharField(source='thanh_vien.ho_ten', read_only=True)
-
     class Meta:
         model = TamTru
         fields = '__all__'
+        depth = 1  # <--- QUAN TRỌNG: Lấy chi tiết thông tin công dân (Tên, CCCD...)
         read_only_fields = ['id', 'trang_thai', 'ghi_chu_can_bo']
 
-
 class TamVangSerializer(serializers.ModelSerializer):
-    ten_nguoi_dang_ky = serializers.CharField(source='thanh_vien.ho_ten', read_only=True)
-
     class Meta:
         model = TamVang
         fields = '__all__'
+        depth = 1  # <--- QUAN TRỌNG: Để frontend không bị lỗi undefined
         read_only_fields = ['id', 'trang_thai', 'ghi_chu_can_bo']
 
 

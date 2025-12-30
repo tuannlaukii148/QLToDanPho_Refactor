@@ -1,0 +1,215 @@
+{% extends 'base.html' %}
+{% block title %}Quản lý Hộ Khẩu{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #2c3e50;">🏠 Danh sách Hộ Gia Đình</h2>
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="searchInput" placeholder="Tìm mã hộ, tên chủ hộ..." style="padding: 10px; width: 250px; border: 1px solid #ddd; border-radius: 5px;">
+            <button onclick="loadData()" style="padding: 10px 20px; background: #3498db; color: white; border: none; cursor: pointer; border-radius: 5px;">🔍 Tìm</button>
+        </div>
+    </div>
+
+    <div style="overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+        <table border="1" cellpadding="12" style="width: 100%; border-collapse: collapse; min-width: 800px;">
+            <thead>
+                <tr style="background: #34495e; color: white;">
+                    <th>Mã Hộ</th>
+                    <th>Chủ Hộ</th>
+                    <th>Địa Chỉ</th>
+                    <th>Thành Viên</th>
+                    <th style="text-align: center;">Hành Động</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="5" style="text-align: center;">Đang tải dữ liệu...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalNhapKhau" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index: 1000;">
+    <div style="background:white; margin:10% auto; padding:25px; width:400px; border-radius:8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3);">
+        <h3 style="margin-top:0; color: #27ae60;">📥 Nhập Khẩu</h3>
+        <input type="hidden" id="nk_ho_id">
+        
+        <label style="display:block; margin-bottom:5px; font-weight:bold;">ID Nhân Khẩu:</label>
+        <input type="number" id="nk_tv_id" placeholder="Nhập ID thành viên..." style="width:100%; margin-bottom:15px; padding:10px; border:1px solid #ddd; border-radius:4px;">
+        
+        <label style="display:block; margin-bottom:5px; font-weight:bold;">Quan Hệ Chủ Hộ:</label>
+        <input type="text" id="nk_quan_he" placeholder="VD: Con, Vợ, Chồng..." style="width:100%; margin-bottom:20px; padding:10px; border:1px solid #ddd; border-radius:4px;">
+        
+        <div style="text-align: right;">
+            <button onclick="document.getElementById('modalNhapKhau').style.display='none'" style="padding:8px 15px; margin-right: 10px; cursor: pointer;">Hủy</button>
+            <button onclick="submitNhapKhau()" style="background:#27ae60; color:white; padding:8px 15px; border:none; border-radius:4px; cursor: pointer;">Xác nhận</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalTachHo" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index: 1000;">
+    <div style="background:white; margin:10% auto; padding:25px; width:400px; border-radius:8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3);">
+        <h3 style="margin-top:0; color: #e67e22;">📤 Tách Hộ</h3>
+        <input type="hidden" id="th_ho_cu_id">
+        
+        <label style="display:block; margin-bottom:5px; font-weight:bold;">Thành Viên Tách (ID):</label>
+        <input type="text" id="th_ids" placeholder="VD: 1, 2, 3 (cách nhau dấu phẩy)" style="width:100%; margin-bottom:15px; padding:10px; border:1px solid #ddd; border-radius:4px;">
+        
+        <label style="display:block; margin-bottom:5px; font-weight:bold;">Chủ Hộ Mới (ID):</label>
+        <input type="number" id="th_chu_ho_moi" placeholder="Nhập ID chủ hộ mới..." style="width:100%; margin-bottom:15px; padding:10px; border:1px solid #ddd; border-radius:4px;">
+        
+        <label style="display:block; margin-bottom:5px; font-weight:bold;">Địa Chỉ Mới:</label>
+        <input type="text" id="th_dia_chi" placeholder="Nhập địa chỉ mới..." style="width:100%; margin-bottom:20px; padding:10px; border:1px solid #ddd; border-radius:4px;">
+        
+        <div style="text-align: right;">
+            <button onclick="document.getElementById('modalTachHo').style.display='none'" style="padding:8px 15px; margin-right: 10px; cursor: pointer;">Hủy</button>
+            <button onclick="submitTachHo()" style="background:#e67e22; color:white; padding:8px 15px; border:none; border-radius:4px; cursor: pointer;">Tách Hộ</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. KIỂM TRA QUYỀN (Để ẩn/hiện nút) ---
+    const isCanBo = "{{ user.is_staff|yesno:'true,false' }}" === "true" || 
+                    "{{ user.profile.role }}" === "manager" || 
+                    "{{ user.profile.role }}" === "admin";
+
+    // --- 2. TẢI DỮ LIỆU ---
+    async function loadData() {
+        const query = document.getElementById('searchInput').value;
+        const url = query ? `/api/ho-gia-dinh/?search=${query}` : '/api/ho-gia-dinh/';
+        
+        try {
+            const response = await fetch(url);
+            
+            if (response.status === 403) {
+                document.getElementById('tableBody').innerHTML = '<tr><td colspan="5" style="color:red; text-align:center;">Bạn không có quyền xem dữ liệu này!</td></tr>';
+                return;
+            }
+
+            const data = await response.json();
+            const list = data.results ? data.results : data; 
+            
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Không tìm thấy hộ gia đình nào.</td></tr>';
+                return;
+            }
+
+            list.forEach(ho => {
+                let actionHtml = '';
+                if (isCanBo) {
+                    actionHtml = `
+                        <button onclick="openNhapKhau(${ho.id})" style="background: #27ae60; color: white; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight:bold; margin-right: 5px;">📥 Nhập</button>
+                        <button onclick="openTachHo(${ho.id})" style="background: #e67e22; color: white; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight:bold;">📤 Tách</button>
+                    `;
+                } else {
+                    actionHtml = '<span style="color: gray; font-size: 13px; font-style: italic;">(Chỉ xem chi tiết)</span>';
+                }
+
+                const row = `
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="font-weight: bold; color: #2c3e50;">${ho.ma_ho}</td>
+                        <td style="color: #2980b9; font-weight: 500;">${ho.ten_chu_ho || '<span style="color:red; font-size:12px;">(Chưa có chủ hộ)</span>'}</td>
+                        <td>${ho.dia_chi}</td>
+                        <td>${ho.thanh_vien_trong_ho.length} người</td>
+                        <td style="text-align: center;">${actionHtml}</td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+        } catch (e) { 
+            console.error(e); 
+            showError("Lỗi kết nối server!"); 
+        }
+    }
+
+    // --- 3. XỬ LÝ NHẬP KHẨU (NÂNG CẤP SWEETALERT2) ---
+    function openNhapKhau(id) {
+        document.getElementById('nk_ho_id').value = id;
+        document.getElementById('modalNhapKhau').style.display = 'block';
+    }
+
+    async function submitNhapKhau() {
+        const hoId = document.getElementById('nk_ho_id').value;
+        const body = {
+            thanh_vien_id: document.getElementById('nk_tv_id').value,
+            quan_he: document.getElementById('nk_quan_he').value
+        };
+        
+        try {
+            const res = await fetch(`/api/ho-gia-dinh/${hoId}/nhap-khau/`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+            
+            if(res.ok) { 
+                document.getElementById('modalNhapKhau').style.display='none';
+                
+                // 🔥 POPUP THÀNH CÔNG ĐẸP MẮT
+                Swal.fire({
+                    title: 'Thành công!',
+                    text: 'Đã nhập khẩu thành viên mới vào hộ.',
+                    icon: 'success',
+                    confirmButtonColor: '#27ae60'
+                });
+                
+                loadData(); 
+            } else {
+                Swal.fire('Thất bại', 'Kiểm tra lại ID nhân khẩu. Người này có thể chưa tồn tại.', 'error');
+            }
+        } catch (e) { showError("Lỗi kết nối!"); }
+    }
+
+    // --- 4. XỬ LÝ TÁCH HỘ (NÂNG CẤP SWEETALERT2) ---
+    function openTachHo(id) {
+        document.getElementById('th_ho_cu_id').value = id;
+        document.getElementById('modalTachHo').style.display = 'block';
+    }
+
+    async function submitTachHo() {
+        const hoId = document.getElementById('th_ho_cu_id').value;
+        const idsText = document.getElementById('th_ids').value;
+        if (!idsText) return Swal.fire('Thiếu thông tin', 'Vui lòng nhập ID thành viên!', 'warning');
+        
+        const ids = idsText.split(',').map(x => parseInt(x.trim()));
+
+        const body = {
+            thanh_vien_ids: ids,
+            chu_ho_moi_id: parseInt(document.getElementById('th_chu_ho_moi').value),
+            dia_chi_moi: document.getElementById('th_dia_chi').value
+        };
+
+        try {
+            const res = await fetch(`/api/ho-gia-dinh/${hoId}/tach-ho/`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+
+            if(res.ok) { 
+                const data = await res.json();
+                document.getElementById('modalTachHo').style.display='none'; 
+                
+                // 🔥 POPUP THÔNG BÁO KÈM MÃ HỘ MỚI IN ĐẬM
+                Swal.fire({
+                    title: 'Tách hộ hoàn tất!',
+                    html: `Mã hộ mới được tạo là: <b style="color:#d35400; font-size: 24px;">${data.new_ma_ho}</b>`,
+                    icon: 'success',
+                    confirmButtonText: 'Tuyệt vời'
+                });
+                
+                loadData(); 
+            } else {
+                const err = await res.json();
+                Swal.fire('Lỗi nghiệp vụ', err.error || 'Kiểm tra lại thông tin chủ hộ/thành viên', 'error');
+            }
+        } catch(e) { showError("Lỗi kết nối!"); }
+    }
+
+    loadData();
+</script>
+{% endblock %}

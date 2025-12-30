@@ -4,6 +4,7 @@
 
 {% block extra_css %}
 <style>
+    /* --- GIỮ NGUYÊN CSS ĐẸP CỦA BẠN --- */
     .login-container {
         max-width: 450px;
         margin: 80px auto;
@@ -43,6 +44,7 @@
         font-weight: 500;
     }
 
+    /* Input style đẹp của bạn */
     .form-group input {
         width: 100%;
         padding: 12px 15px;
@@ -50,6 +52,7 @@
         border-radius: 8px;
         font-size: 15px;
         transition: all 0.3s;
+        box-sizing: border-box; /* Thêm cái này để padding không làm vỡ khung */
     }
 
     .form-group input:focus {
@@ -77,14 +80,16 @@
         box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
     }
 
-    .errorlist {
-        list-style: none;
-        margin: 10px 0;
+    /* Style hiển thị lỗi (Logic mới) */
+    .error-box {
+        background: #ffebee;
+        color: #c62828;
         padding: 10px;
-        background: #f8d7da;
-        color: #721c24;
-        border-radius: 5px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        text-align: center;
         font-size: 14px;
+        border: 1px solid #ffcdd2;
     }
 
     .demo-info {
@@ -94,10 +99,6 @@
         border-radius: 8px;
         font-size: 13px;
         color: #666;
-    }
-
-    .demo-info strong {
-        color: #333;
     }
 </style>
 {% endblock %}
@@ -110,49 +111,31 @@
             <p>Hệ thống quản lý tổ dân phố</p>
         </div>
 
-        <form method="post" action="{% url 'users:login' %}">
+        {% if error %}
+        <div class="error-box">
+            ⚠️ {{ error }}
+        </div>
+        {% endif %}
+
+        <form method="post" action="">
             {% csrf_token %}
             
             <div class="form-group">
-                <label for="id_username">Tên đăng nhập:</label>
-                {{ form.username }}
-                {% if form.username.errors %}
-                    <ul class="errorlist">
-                        {% for error in form.username.errors %}
-                        <li>{{ error }}</li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
+                <label for="username">Tài khoản (Số CCCD):</label>
+                <input type="text" id="username" name="username" placeholder="Nhập số CCCD..." required>
             </div>
 
             <div class="form-group">
-                <label for="id_password">Mật khẩu:</label>
-                {{ form.password }}
-                {% if form.password.errors %}
-                    <ul class="errorlist">
-                        {% for error in form.password.errors %}
-                        <li>{{ error }}</li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
+                <label for="password">Mật khẩu:</label>
+                <input type="password" id="password" name="password" placeholder="Nhập mật khẩu..." required>
             </div>
 
-            {% if form.non_field_errors %}
-            <ul class="errorlist">
-                {% for error in form.non_field_errors %}
-                <li>{{ error }}</li>
-                {% endfor %}
-            </ul>
-            {% endif %}
-
-            <button type="submit" class="btn-login">Đăng nhập</button>
+            <button type="submit" class="btn-login">Đăng nhập ngay</button>
         </form>
 
         <div class="demo-info">
-            <strong>💡 Tài khoản demo:</strong><br>
-            Admin: <code>admin / admin123</code><br>
-            Quản lý: <code>manager1 (manager2) / manager123</code><br>
-            Dân cư: <code>citizen / citizen123</code>
+            <strong>💡 Gợi ý:</strong><br>
+            Nếu chưa có tài khoản, hãy vào <a href="/swagger/" target="_blank" style="color: #667eea; font-weight: bold;">Swagger API</a> để đăng ký trước.
         </div>
     </div>
 </div>

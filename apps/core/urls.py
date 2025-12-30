@@ -1,63 +1,54 @@
+# File: apps/core/urls.py
+from django.contrib.auth import views as auth_views
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
-# 1. Import các Views NGHIỆP VỤ từ api_views.py
-from .api_views import (
-    HoGiaDinhViewSet, ThanhVienViewSet, 
-    DanhMucPhanThuongViewSet, LichSuPhatThuongViewSet, 
-    TamTruViewSet, TamVangViewSet, UserManagementViewSet,
-    DashboardView
-)
+# 1. Import các Module logic
+from . import api_views       
+from . import views_auth      
+from . import views_html      
 
-# 2. Import các Views XÁC THỰC từ views_auth.py (MỚI)
-from .views_auth import (
-    RegisterView, LoginView, LogoutView, 
-    UserProfileView, ChangePasswordView
-)
-
-# Khởi tạo Router (Tự động sinh URL cho các CRUD API)
+# 2. Khởi tạo Router cho API
 router = DefaultRouter()
+router.register(r'ho-gia-dinh', api_views.HoGiaDinhViewSet, basename='hogiadinh')
+router.register(r'thanh-vien', api_views.ThanhVienViewSet, basename='thanhvien')
+router.register(r'danh-muc-phan-thuong', api_views.DanhMucPhanThuongViewSet, basename='phanthuong')
+router.register(r'lich-su-phan-thuong', api_views.LichSuPhatThuongViewSet, basename='lichsu')
+router.register(r'tam-tru', api_views.TamTruViewSet, basename='tamtru')
+router.register(r'tam-vang', api_views.TamVangViewSet, basename='tamvang')
+router.register(r'quan-ly-user', api_views.UserManagementViewSet, basename='quanlyuser')
 
-# ==========================================================
-#  NHÓM 1: QUẢN LÝ DÂN CƯ (Cốt lõi)
-# ==========================================================
-router.register(r'ho-gia-dinh', HoGiaDinhViewSet, basename='hogiadinh')
-router.register(r'thanh-vien', ThanhVienViewSet, basename='thanhvien')
-
-# ==========================================================
-#  NHÓM 2: QUẢN LÝ KHEN THƯỞNG
-# ==========================================================
-router.register(r'danh-muc-phan-thuong', DanhMucPhanThuongViewSet, basename='phanthuong')
-router.register(r'lich-su-phan-thuong', LichSuPhatThuongViewSet, basename='lichsu')
-
-# ==========================================================
-#  NHÓM 3: QUẢN LÝ CƯ TRÚ (Tạm trú / Tạm vắng)
-# ==========================================================
-router.register(r'tam-tru', TamTruViewSet, basename='tamtru')
-router.register(r'tam-vang', TamVangViewSet, basename='tamvang')
-
-# ==========================================================
-#  NHÓM 4: QUẢN TRỊ HỆ THỐNG (User & Role)
-# ==========================================================
-router.register(r'quan-ly-user', UserManagementViewSet, basename='quanlyuser')
-
-
-# ==========================================================
-#  DANH SÁCH URL
-# ==========================================================
+# 3. Định nghĩa URL
 urlpatterns = [
-    # --- AUTHENTICATION (Sử dụng views từ views_auth.py) ---
-    path('auth/register/', RegisterView.as_view(), name='auth_register'),       # Đăng ký (Mới)
-    path('auth/login/', LoginView.as_view(), name='auth_login'),                # Đăng nhập
-    path('auth/logout/', LogoutView.as_view(), name='auth_logout'),             # Đăng xuất
-    path('auth/change-password/', ChangePasswordView.as_view(), name='auth_change_password'), # Đổi mật khẩu (Mới)
-    
-    # --- PROFILE ---
-    path('me/', UserProfileView.as_view(), name='my_profile'),                  # Xem thông tin bản thân
+    # --- A. API ENDPOINTS ---
+    path('', include(router.urls)), 
+    path('dashboard-data/', api_views.DashboardView.as_view(), name='api_dashboard'),
 
-    # --- DASHBOARD ---
-    path('dashboard/', DashboardView.as_view(), name='dashboard'),              # Báo cáo tổng quan
+    # --- B. AUTHENTICATION API ---
+    path('auth/register/', views_auth.RegisterView.as_view(), name='auth_register'),
+    path('auth/login/', views_auth.LoginView.as_view(), name='auth_login'),
+    path('auth/logout/', views_auth.LogoutView.as_view(), name='auth_logout'),
+    path('auth/change-password/', views_auth.ChangePasswordView.as_view(), name='auth_change_password'),
+    path('me/', views_auth.UserProfileView.as_view(), name='my_profile'),
 
-    # --- Include toàn bộ API từ Router ---
-    path('', include(router.urls)),
+    # --- C. FRONTEND PAGES ---
+    path('quan-ly/ho-khau/', views_html.page_ho_khau, name='page_ho_khau'),
+    path('quan-ly/nhan-khau/', views_html.page_nhan_khau, name='page_nhan_khau'),
+    path('quan-ly/khen-thuong/', views_html.page_khen_thuong, name='page_khen_thuong'),
+
+    # 🔥 ĐƯỜNG DẪN MỚI (HƯỚNG 2): XUẤT EXCEL
+    path('export/khen-thuong/', views_html.export_khen_thuong, name='export_khen_thuong'),
+
+    path('quan-ly/tam-tru/', views_html.page_tam_tru, name='page_tam_tru'),
+    path('quan-ly/tam-vang/', views_html.page_tam_vang, name='page_tam_vang'),
+
+    path('cong-dan/lich-su-cu-tru/', views_html.citizen_history, name='citizen_history'),
+    path('cong-dan/khai-bao/', views_html.citizen_declare, name='citizen_declare'),
+
+    path('doi-mat-khau/', 
+         auth_views.PasswordChangeView.as_view(
+             template_name='registration/password_change.html',
+             success_url='/users/dashboard/?changed=true'
+         ), 
+         name='password_change'),
 ]

@@ -1,29 +1,29 @@
+# File: apps/core/api_views.py
+
 # ==========================================================
 #  IMPORTS (THƯ VIỆN & MODULE)
 # ==========================================================
 from datetime import date
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Sum, Count
+from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.models import User
-from django.shortcuts import get_object_or_404
 
-# --- 1. IMPORT ĐỂ TẮT CHECK CSRF (GIÚP FRONTEND GỌI API DỄ DÀNG) ---
+# --- IMPORT ĐỂ TẮT CHECK CSRF ---
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
 # REST Framework Imports
-# --- 2. THÊM 'filters' VÀO DÒNG NÀY ---
-from rest_framework import viewsets, permissions, status, filters 
+from rest_framework import viewsets, permissions, status, filters
 from rest_framework.views import APIView
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
-
-# --- 3. IMPORT THƯ VIỆN LỌC DỮ LIỆU ---
+from rest_framework.exceptions import ValidationError, PermissionDenied
+from rest_framework.parsers import MultiPartParser, FormParser 
 from django_filters.rest_framework import DjangoFilterBackend
 
-# Local Imports (Giữ nguyên code cũ của bạn)
+# Local Imports
 from .models import (
     HoGiaDinh, ThanhVien, DanhMucPhanThuong, 
     LichSuPhatThuong, TamTru, TamVang
@@ -40,97 +40,147 @@ from .permissions import IsToTruong, IsAdminOrToTruong, IsCanBo
 # ==========================================================
 
 class IsStaffOrReadOnly(permissions.BasePermission):
-    """
-    Quyền hỗn hợp:
-    - Khách: Xem (GET).
-    - Staff: Thêm/Sửa/Xóa.
-    """
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return True
         return request.user and request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser)
 
-
 # ==========================================================
-#  PHẦN 1: QUẢN LÝ DÂN CƯ
+#  PHẦN 1: QUẢN LÝ DÂN CƯ (CORE)
 # ==========================================================
 
-# --- Class 1: Hộ Gia Đình ---
-@method_decorator(csrf_exempt, name='dispatch') # <--- 1. Tắt CSRF
+# --- Class 1: Hộ Gia Đình (Logic Tách/Nhập Hộ + BẢO MẬT) ---
+@method_decorator(csrf_exempt, name='dispatch')
 class HoGiaDinhViewSet(viewsets.ModelViewSet):
-    """API quản lý Hộ khẩu."""
-    # Sắp xếp theo mã hộ để dễ nhìn
-    queryset = HoGiaDinh.objects.all().order_by('ma_ho')
+    """API Hộ khẩu: Thêm, Sửa, Xóa, Tách hộ, Nhập khẩu"""
     serializer_class = HoGiaDinhSerializer
-    # Đổi sang IsCanBo để khớp với fix lỗi 403 lúc nãy
-    permission_classes = [IsCanBo] 
-
-    # <--- 2. Thêm bộ lọc & Tìm kiếm
+    
+    # Cho phép Dân vào xem (nhưng chỉ xem hộ mình nhờ get_queryset)
+    permission_classes = [IsAuthenticated] 
+    
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['ma_ho', 'dia_chi', 'chu_ho__ho_ten'] # Tìm theo mã, địa chỉ, tên chủ hộ
+    search_fields = ['ma_ho', 'dia_chi', 'chu_ho__ho_ten']
     filterset_fields = ['ma_ho']
 
+    def get_queryset(self):
+        user = self.request.user
+        # 1. Nếu là Cán bộ (Staff/Manager/Admin) -> Xem hết
+        if user.is_staff or (hasattr(user, 'profile') and user.profile.role != 'citizen'):
+            return HoGiaDinh.objects.all().order_by('ma_ho')
+        
+        # 2. Nếu là Dân -> Chỉ xem hộ của mình
+        if hasattr(user, 'thanh_vien') and user.thanh_vien.ho_gia_dinh:
+            return HoGiaDinh.objects.filter(id=user.thanh_vien.ho_gia_dinh.id)
+        
+        # 3. Không có quyền -> Không thấy gì
+        return HoGiaDinh.objects.none()
 
-# --- Class 2: Thành Viên (Giữ nguyên logic tạo chủ hộ) ---
-@method_decorator(csrf_exempt, name='dispatch') # <--- 1. Tắt CSRF
+    # --- API Tách Hộ (Nghiệp vụ) ---
+    @action(detail=True, methods=['post'], url_path='tach-ho')
+    @transaction.atomic
+    def tach_ho(self, request, pk=None):
+        ho_cu = self.get_object()
+        data = request.data
+        ids_to_move = data.get('thanh_vien_ids', []) 
+        dia_chi_moi = data.get('dia_chi_moi')
+        chu_ho_moi_id = data.get('chu_ho_moi_id')
+
+        if not ids_to_move or not dia_chi_moi or not chu_ho_moi_id:
+            return Response({"error": "Thiếu thông tin (thanh_vien_ids, dia_chi_moi, chu_ho_moi_id)"}, status=400)
+
+        # 1. Tạo hộ mới
+        ma_ho_moi = f"HK{date.today().strftime('%y%m%d%H%M')}"
+        ho_moi = HoGiaDinh.objects.create(ma_ho=ma_ho_moi, dia_chi=dia_chi_moi)
+
+        # 2. Chuyển thành viên sang hộ mới
+        members = ThanhVien.objects.filter(id__in=ids_to_move, ho_gia_dinh=ho_cu)
+        members.update(ho_gia_dinh=ho_moi, quan_he_chu_ho='Thành viên', la_chu_ho=False)
+
+        # 3. Set chủ hộ mới
+        try:
+            new_chu_ho = ThanhVien.objects.get(pk=chu_ho_moi_id)
+            if new_chu_ho.ho_gia_dinh != ho_moi:
+                new_chu_ho.ho_gia_dinh = ho_moi
+            
+            new_chu_ho.la_chu_ho = True
+            new_chu_ho.quan_he_chu_ho = 'Chủ hộ'
+            new_chu_ho.save()
+
+            ho_moi.chu_ho = new_chu_ho
+            ho_moi.save()
+        except ThanhVien.DoesNotExist:
+             return Response({"error": "ID Chủ hộ mới không hợp lệ"}, status=400)
+
+        # 4. Kiểm tra hộ cũ
+        if ho_cu.chu_ho_id in ids_to_move:
+            ho_cu.chu_ho = None
+            ho_cu.save()
+
+        return Response({"message": "Tách hộ thành công", "new_ma_ho": ma_ho_moi})
+
+    # --- API Nhập Khẩu ---
+    @action(detail=True, methods=['post'], url_path='nhap-khau')
+    def nhap_khau(self, request, pk=None):
+        ho_gia_dinh = self.get_object()
+        thanh_vien_id = request.data.get('thanh_vien_id')
+        quan_he = request.data.get('quan_he', 'Thành viên')
+
+        try:
+            tv = ThanhVien.objects.get(pk=thanh_vien_id)
+            tv.ho_gia_dinh = ho_gia_dinh
+            tv.quan_he_chu_ho = quan_he
+            tv.save()
+            return Response({"message": "Nhập khẩu thành công"})
+        except ThanhVien.DoesNotExist:
+            return Response({"error": "Không tìm thấy nhân khẩu"}, status=404)
+
+
+# --- Class 2: Nhân Khẩu (Logic Duyệt & BẢO MẬT) ---
+@method_decorator(csrf_exempt, name='dispatch')
 class ThanhVienViewSet(viewsets.ModelViewSet):
-    """API quản lý Nhân khẩu (kèm logic chuyển chủ hộ)."""
-    # Dùng select_related để tối ưu Query (Code cũ của bạn rất tốt chỗ này)
-    queryset = ThanhVien.objects.select_related('ho_gia_dinh').all().order_by('ho_ten')
     serializer_class = ThanhVienSerializer
-    # Đổi sang IsCanBo để khớp với fix lỗi 403
-    permission_classes = [IsCanBo]
+    permission_classes = [IsAuthenticated]
 
-    # <--- 2. Thêm bộ lọc & Tìm kiếm
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['ho_ten', 'cccd', 'ho_gia_dinh__ma_ho'] # Tìm tên, cccd, mã hộ
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    search_fields = ['ho_ten', 'cccd', 'ho_gia_dinh__ma_ho']
     filterset_fields = ['gioi_tinh', 'trang_thai', 'la_chu_ho']
 
-    # <--- 3. GIỮ NGUYÊN LOGIC CŨ CỦA BẠN (Không sửa dòng nào ở dưới)
-    def perform_create(self, serializer):
-        validated = dict(serializer.validated_data)
+    def get_queryset(self):
+        user = self.request.user
+        # 1. Cán bộ -> Xem hết
+        if user.is_staff or (hasattr(user, 'profile') and user.profile.role != 'citizen'):
+            return ThanhVien.objects.select_related('ho_gia_dinh').all().order_by('ho_ten')
         
-        # Kiểm tra cờ force_chu_ho
-        force_flag = validated.pop('force_chu_ho', False)
-        wants_la_chu = validated.get('la_chu_ho', False)
-        relation = (validated.get('quan_he_chu_ho') or "").strip().lower()
-        wants_relation_chu = ('chủ hộ' in relation or 'chu ho' in relation)
+        # 2. Dân -> Chỉ xem thành viên trong hộ mình
+        if hasattr(user, 'thanh_vien') and user.thanh_vien.ho_gia_dinh:
+            return ThanhVien.objects.filter(ho_gia_dinh=user.thanh_vien.ho_gia_dinh).order_by('ho_ten')
+        
+        # 3. Hoặc xem chính mình (trường hợp chưa có hộ)
+        if hasattr(user, 'thanh_vien'):
+             return ThanhVien.objects.filter(id=user.thanh_vien.id)
+             
+        return ThanhVien.objects.none()
 
-        if not (force_flag or wants_la_chu or wants_relation_chu):
-            serializer.save()
-            return
+    def perform_create(self, serializer):
+        user = self.request.user
+        is_manager = False
+        
+        if user and user.is_authenticated:
+            if user.is_staff or user.is_superuser:
+                is_manager = True
+            elif hasattr(user, 'profile') and user.profile.role in ['admin', 'citizenship_manager', 'manager']:
+                is_manager = True
 
-        if not (self.request.user and (self.request.user.is_staff or self.request.user.is_superuser or getattr(self.request.user, 'profile', None))):
-             # (Tôi sửa nhẹ dòng trên để cho phép cả User Profile có quyền CanBo được sửa)
-            raise PermissionDenied("Chỉ cán bộ quản lý mới có quyền thay đổi Chủ hộ.")
+        status = 'ThuongTru' if is_manager else 'ChoDuyet'
+        serializer.save(trang_thai=status)
 
-        ho = validated.get('ho_gia_dinh')
-        if not ho:
-            raise PermissionDenied("Phải thuộc về một hộ gia đình.")
+    @action(detail=True, methods=['post'], url_path='duyet')
+    def duyet_nhan_khau(self, request, pk=None):
+        tv = self.get_object()
+        tv.trang_thai = 'ThuongTru'
+        tv.save()
+        return Response({"message": "Đã duyệt nhân khẩu"})
 
-        with transaction.atomic():
-            ho_locked = HoGiaDinh.objects.select_for_update().get(pk=ho.pk)
-            existing_chu = ho_locked.chu_ho
-
-            data_for_instance = {k: v for k, v in validated.items() if k != 'force_chu_ho'}
-            instance = ThanhVien(**data_for_instance)
-            instance.save(skip_full_clean=True)
-
-            if existing_chu and existing_chu.pk != instance.pk:
-                existing_chu.la_chu_ho = False
-                existing_chu.save(skip_full_clean=True)
-
-            HoGiaDinh.objects.filter(pk=ho_locked.pk).update(chu_ho=instance)
-            ThanhVien.objects.filter(ho_gia_dinh=ho_locked).exclude(pk=instance.pk).update(la_chu_ho=False)
-
-            if not instance.la_chu_ho:
-                instance.la_chu_ho = True
-                instance.save(skip_full_clean=True)
-
-            serializer.instance = instance
-
-    def perform_update(self, serializer):
-        super().perform_update(serializer)
 
 # ==========================================================
 #  PHẦN 6: QUẢN LÝ KHEN THƯỞNG
@@ -141,15 +191,43 @@ class DanhMucPhanThuongViewSet(viewsets.ModelViewSet):
     serializer_class = DanhMucPhanThuongSerializer
     permission_classes = [IsStaffOrReadOnly]
 
-
+@method_decorator(csrf_exempt, name='dispatch')
 class LichSuPhatThuongViewSet(viewsets.ModelViewSet):
-    """API Quản lý phát quà (Gợi ý & Thống kê)."""
-    queryset = LichSuPhatThuong.objects.select_related('thanh_vien', 'phan_thuong').all().order_by('-ngay_cap_phat')
+    """
+    API Quản lý phát quà.
+    """
     serializer_class = LichSuPhatThuongSerializer
-    permission_classes = [IsCanBo]
+    parser_classes = (MultiPartParser, FormParser) 
+    permission_classes = [IsAuthenticated]
+
+    # Phân quyền dữ liệu (Ai xem người nấy)
+    def get_queryset(self):
+        user = self.request.user
+        
+        # Nếu là Admin/Cán bộ: Xem hết
+        if user.is_staff or (hasattr(user, 'profile') and user.profile.role != 'citizen'):
+            return LichSuPhatThuong.objects.select_related('thanh_vien', 'phan_thuong').all().order_by('-ngay_cap_phat')
+        
+        # Nếu là Dân: Chỉ xem đơn của chính mình
+        if hasattr(user, 'thanh_vien'):
+            return LichSuPhatThuong.objects.select_related('thanh_vien', 'phan_thuong').filter(thanh_vien__user=user).order_by('-ngay_cap_phat')
+            
+        return LichSuPhatThuong.objects.none()
 
     def perform_create(self, serializer):
-        serializer.save(nguoi_cap=self.request.user)
+        serializer.save(trang_thai='ChuaNhan', nguoi_cap=self.request.user)
+
+    @action(detail=True, methods=['post'], url_path='duyet')
+    def duyet_qua(self, request, pk=None):
+        """Chỉ Cán bộ mới được duyệt"""
+        if not (request.user.is_staff or (hasattr(request.user, 'profile') and request.user.profile.role != 'citizen')):
+             return Response({'detail': 'Bạn không có quyền duyệt đơn!'}, status=status.HTTP_403_FORBIDDEN)
+
+        record = self.get_object()
+        record.trang_thai = 'DaNhan'
+        record.nguoi_cap = request.user 
+        record.save()
+        return Response({"message": "Đã duyệt phát quà"})
 
     @action(detail=False, methods=['get'], url_path='goi-y-danh-sach')
     def goi_y_danh_sach(self, request):
@@ -176,7 +254,7 @@ class LichSuPhatThuongViewSet(viewsets.ModelViewSet):
                     "ho_ten": tv.ho_ten,
                     "ngay_sinh": tv.ngay_sinh,
                     "tuoi": tuoi,
-                    "ho_gia_dinh": tv.ho_gia_dinh.ma_ho,
+                    "ho_gia_dinh": tv.ho_gia_dinh.ma_ho if tv.ho_gia_dinh else "",
                     "ly_do_de_xuat": ly_do
                 })
 
@@ -186,36 +264,49 @@ class LichSuPhatThuongViewSet(viewsets.ModelViewSet):
             "danh_sach": danh_sach
         })
 
-    @action(detail=False, methods=['get'], url_path='thong-ke')
-    def thong_ke(self, request):
-        dot_phat = request.query_params.get('dot_phat')
-        if not dot_phat:
-            cac_dot = LichSuPhatThuong.objects.values_list('dot_phat', flat=True).distinct()
-            return Response({"cac_dot_phat_hien_co": cac_dot})
-
-        records = LichSuPhatThuong.objects.filter(dot_phat=dot_phat)
-        tong_tien = records.aggregate(Sum('phan_thuong__gia_tri'))['phan_thuong__gia_tri__sum'] or 0
-        so_luong = records.count()
-        da_nhan = records.filter(trang_thai='DaNhan').count()
-
-        return Response({
-            "dot_phat": dot_phat,
-            "tong_so_suat_qua": so_luong,
-            "da_phat": da_nhan,
-            "chua_phat": so_luong - da_nhan,
-            "tong_gia_tri_uoc_tinh": f"{tong_tien:,.0f} VNĐ"
-        })
-
-
 # ==========================================================
-#  PHẦN 5: QUẢN LÝ CƯ TRÚ
+#  PHẦN 5: QUẢN LÝ CƯ TRÚ (ĐÃ NÂNG CẤP)
 # ==========================================================
 
 class TamTruViewSet(viewsets.ModelViewSet):
-    queryset = TamTru.objects.all().order_by('-ngay_bat_dau')
+    queryset = TamTru.objects.all().order_by('-id') # Sắp xếp mới nhất lên đầu
     serializer_class = TamTruSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAuthenticated]
 
+    # 1. BẢO MẬT: Phân quyền xem dữ liệu
+    def get_queryset(self):
+        user = self.request.user
+        # Cán bộ xem hết
+        if user.is_staff or (hasattr(user, 'profile') and user.profile.role != 'citizen'):
+            return TamTru.objects.all().order_by('-id')
+        
+        # Dân chỉ xem của mình
+        try:
+            # Lấy profile thành viên gắn với user này
+            profile = getattr(user, 'thanh_vien', None)
+            if profile:
+                return TamTru.objects.filter(thanh_vien=profile).order_by('-id')
+        except Exception:
+            pass
+        
+        return TamTru.objects.none()
+
+    # 2. TỰ ĐỘNG HÓA & CHẶN SPAM
+    def perform_create(self, serializer):
+        # Lấy profile thành viên của user đang login
+        user_profile = getattr(self.request.user, 'thanh_vien', None)
+        
+        if not user_profile:
+            raise ValidationError({"detail": "Tài khoản của bạn chưa liên kết với dữ liệu dân cư!"})
+
+        # LOGIC CHẶN SPAM: Nếu có đơn 'ChoDuyet' thì chặn
+        if TamTru.objects.filter(thanh_vien=user_profile, trang_thai='ChoDuyet').exists():
+            raise ValidationError({"detail": "Bạn đang có một hồ sơ Tạm trú đang chờ duyệt. Vui lòng chờ kết quả."})
+
+        # Tự động gán người đăng ký là user này
+        serializer.save(thanh_vien=user_profile)
+
+    # 3. DUYỆT ĐƠN
     @action(detail=True, methods=['post'], url_path='duyet')
     def duyet_don(self, request, pk=None):
         if not (request.user.is_staff or request.user.is_superuser):
@@ -234,10 +325,36 @@ class TamTruViewSet(viewsets.ModelViewSet):
 
 
 class TamVangViewSet(viewsets.ModelViewSet):
-    queryset = TamVang.objects.all().order_by('-ngay_bat_dau')
+    queryset = TamVang.objects.all().order_by('-id')
     serializer_class = TamVangSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAuthenticated]
 
+    # 1. BẢO MẬT
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff or (hasattr(user, 'profile') and user.profile.role != 'citizen'):
+            return TamVang.objects.all().order_by('-id')
+        try:
+            profile = getattr(user, 'thanh_vien', None)
+            if profile:
+                return TamVang.objects.filter(thanh_vien=profile).order_by('-id')
+        except Exception:
+            pass
+        return TamVang.objects.none()
+
+    # 2. TỰ ĐỘNG HÓA & CHẶN SPAM
+    def perform_create(self, serializer):
+        user_profile = getattr(self.request.user, 'thanh_vien', None)
+        
+        if not user_profile:
+            raise ValidationError({"detail": "Tài khoản chưa liên kết dữ liệu dân cư!"})
+
+        if TamVang.objects.filter(thanh_vien=user_profile, trang_thai='ChoDuyet').exists():
+            raise ValidationError({"detail": "Bạn đang có đơn Tạm vắng chờ duyệt. Không thể gửi thêm."})
+
+        serializer.save(thanh_vien=user_profile)
+
+    # 3. DUYỆT ĐƠN
     @action(detail=True, methods=['post'], url_path='duyet')
     def duyet_don(self, request, pk=None):
         if not (request.user.is_staff or request.user.is_superuser):
@@ -260,12 +377,9 @@ class TamVangViewSet(viewsets.ModelViewSet):
 # ==========================================================
 
 class UserManagementViewSet(viewsets.ModelViewSet):
-    """API đặc quyền cho Tổ trưởng: Xem/Tạo/Xóa cấp dưới."""
+    queryset = UserManagementSerializer.Meta.model.objects.all()
     serializer_class = UserManagementSerializer
     permission_classes = [IsAdminOrToTruong]
-
-    def get_queryset(self):
-        return User.objects.filter(is_superuser=False).order_by('-date_joined')
 
 
 # ==========================================================
@@ -273,13 +387,71 @@ class UserManagementViewSet(viewsets.ModelViewSet):
 # ==========================================================
 
 class DashboardView(APIView):
-    """API Dashboard: Tổng hợp số liệu."""
-    permission_classes = [permissions.IsAuthenticated]
+    """API Dashboard: Trả về số liệu phù hợp với vai trò người dùng."""
+    permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        return Response({
-            "tong_ho_gia_dinh": HoGiaDinh.objects.count(),
-            "tong_thanh_vien": ThanhVien.objects.count(),
-            "tong_phan_thuong": DanhMucPhanThuong.objects.count(),
-            "tong_lich_su_phat_thuong": LichSuPhatThuong.objects.count(),
-        })
+        user = request.user
+        role = getattr(user, 'profile', None).role if hasattr(user, 'profile') else 'citizen'
+        
+        data = {
+            "role": role,
+            "thong_bao": [] 
+        }
+
+        # --- LOGIC CHO CÁN BỘ / TỔ TRƯỞNG (Có thêm biểu đồ) ---
+        if user.is_staff or role in ['admin', 'citizenship_manager', 'commendation_manager', 'manager']:
+            
+            # 1. Số liệu thống kê cơ bản
+            so_ho = HoGiaDinh.objects.count()
+            so_nhan_khau = ThanhVien.objects.count()
+            cho_duyet = ThanhVien.objects.filter(trang_thai='ChoDuyet').count()
+            phan_thuong_da_phat = LichSuPhatThuong.objects.filter(trang_thai='DaNhan').count()
+            
+            total_tamtru = ThanhVien.objects.filter(trang_thai='TamTru').count()
+            total_tamvang = ThanhVien.objects.filter(trang_thai='TamVang').count()
+
+            # 2. SỐ LIỆU BIỂU ĐỒ
+            nam_count = ThanhVien.objects.filter(gioi_tinh='Nam').count()
+            nu_count = ThanhVien.objects.filter(gioi_tinh='Nu').count()
+
+            # Thống kê loại quà
+            qua_stats = LichSuPhatThuong.objects.values('phan_thuong__ten_phan_thuong').annotate(so_luong=Count('id'))
+            labels_qua = [item['phan_thuong__ten_phan_thuong'] for item in qua_stats]
+            data_qua = [item['so_luong'] for item in qua_stats]
+
+            data.update({
+                "so_ho": so_ho,
+                "total_hogiadinh": so_ho,
+                "so_nhan_khau": so_nhan_khau,
+                "total_thanhvien": so_nhan_khau,
+                "cho_duyet": cho_duyet,
+                "phan_thuong_da_phat": phan_thuong_da_phat,
+                "total_tamtru": total_tamtru,
+                "total_tamvang": total_tamvang,
+
+                "gender_data": [nam_count, nu_count],
+                "reward_labels": labels_qua,
+                "reward_data": data_qua
+            })
+
+        # --- LOGIC CHO NGƯỜI DÂN ---
+        else:
+            me = getattr(user, 'thanh_vien', None)
+            if me:
+                my_household = me.ho_gia_dinh
+                data.update({
+                    "ho_ten": me.ho_ten,
+                    "ma_ho": my_household.ma_ho if my_household else "Chưa có",
+                    
+                    # 🔥 CẬP NHẬT MỚI: Trả về địa chỉ để Frontend tự điền
+                    "dia_chi_thuong_tru": my_household.dia_chi if my_household else "Chưa cập nhật",
+                    
+                    "thanh_vien_trong_ho": my_household.thanh_vien_trong_ho.count() if my_household else 1,
+                    "qua_da_nhan": LichSuPhatThuong.objects.filter(thanh_vien__ho_gia_dinh=my_household, trang_thai='DaNhan').count() if my_household else 0,
+                    "trang_thai_cu_tru": me.get_trang_thai_display()
+                })
+            else:
+                data["message"] = "Tài khoản chưa liên kết với dữ liệu dân cư"
+
+        return Response(data)

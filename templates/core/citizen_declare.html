@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+{% block title %}Khai Báo Trực Tuyến{% endblock %}
+
+{% block content %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    .header-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 0 90px 0; border-radius: 0 0 30px 30px; color: white; margin-bottom: -60px; }
+    .form-card { background: white; border-radius: 20px; box-shadow: 0 15px 40px rgba(0,0,0,0.08); padding: 40px; max-width: 900px; margin: 0 auto; position: relative; }
+    .nav-pills-custom { background: #f1f5f9; padding: 5px; border-radius: 12px; display: inline-flex; width: 100%; margin-bottom: 30px; }
+    .tab-btn { flex: 1; text-align: center; color: #64748b; font-weight: 600; padding: 12px; border-radius: 10px; border: none; background: transparent; transition: all 0.2s; cursor: pointer; }
+    .tab-btn:hover { color: #4f46e5; background: #e2e8f0; }
+    .tab-btn.active { background-color: #fff; color: #4f46e5; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    .form-label { font-weight: 600; color: #334155; font-size: 0.9rem; margin-bottom: 8px; }
+    .form-control { border-radius: 10px; padding: 12px 15px; border: 1px solid #e2e8f0; font-size: 0.95rem; }
+    
+    /* Style riêng cho ô Readonly (Địa chỉ gốc) */
+    .form-control[readonly] { 
+        background-color: #f1f5f9; 
+        color: #64748b; 
+        cursor: not-allowed; 
+        border-color: #cbd5e1;
+    }
+
+    .btn-submit { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; border: none; padding: 12px 30px; border-radius: 10px; font-weight: 600; width: 100%; transition: transform 0.2s; margin-top: 10px; }
+    .btn-submit:disabled { background: #cbd5e1; cursor: not-allowed; }
+    .tab-content-area { display: none; animation: fadeIn 0.4s ease; }
+    .tab-content-area.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+
+<div class="header-bg">
+    <div class="container text-center">
+        <h2 class="fw-bold mb-2"><i class="fas fa-laptop-house me-2"></i>Cổng Dịch Vụ Công</h2>
+        <p class="opacity-75">Hệ thống tự động đồng bộ dữ liệu dân cư</p>
+    </div>
+</div>
+
+<div class="container">
+    <div class="form-card">
+        <div class="nav-pills-custom">
+            <button class="tab-btn active" onclick="switchForm('tamtru')" id="btn-tamtru"><i class="fas fa-home me-2"></i>Đăng Ký Tạm Trú</button>
+            <button class="tab-btn" onclick="switchForm('tamvang')" id="btn-tamvang"><i class="fas fa-plane-departure me-2"></i>Khai Báo Tạm Vắng</button>
+        </div>
+
+        <div id="form-tamtru" class="tab-content-area active">
+            <form id="formTamTru" onsubmit="submitForm(event, 'tam-tru')">
+                
+                <div class="mb-3">
+                    <label class="form-label text-primary">
+                        <i class="fas fa-lock me-1"></i>Địa chỉ thường trú (Tự động từ hệ thống)
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-database text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0" id="auto_thuong_tru" name="dia_chi_thuong_tru_goc" 
+                               placeholder="Đang tải dữ liệu..." readonly>
+                    </div>
+                    <div class="form-text text-muted small fst-italic">
+                        * Dữ liệu được trích xuất từ Hộ khẩu số <b id="lbl_ma_ho">...</b> của bạn.
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Địa chỉ tạm trú hiện tại</label>
+                    <input type="text" class="form-control" name="dia_chi" placeholder="VD: Số 10 ngõ 5 đường Giải Phóng..." required>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6"><label class="form-label">Ngày bắt đầu</label><input type="date" class="form-control" name="ngay_bat_dau" required></div>
+                    <div class="col-md-6"><label class="form-label">Ngày kết thúc</label><input type="date" class="form-control" name="ngay_ket_thuc" required></div>
+                </div>
+                <div class="mb-4"><label class="form-label">Lý do</label><textarea class="form-control" name="ly_do" rows="3" required></textarea></div>
+                <button type="submit" class="btn-submit"><i class="fas fa-paper-plane me-2"></i>Gửi Đơn Đăng Ký</button>
+            </form>
+        </div>
+
+        <div id="form-tamvang" class="tab-content-area">
+            <form id="formTamVang" onsubmit="submitForm(event, 'tam-vang')">
+                <div class="mb-3"><label class="form-label text-danger">Nơi đến</label><input type="text" class="form-control" name="noi_den" required></div>
+                <div class="row mb-3">
+                    <div class="col-md-6"><label class="form-label">Ngày đi</label><input type="date" class="form-control" name="ngay_bat_dau" required></div>
+                    <div class="col-md-6"><label class="form-label">Ngày về</label><input type="date" class="form-control" name="ngay_ket_thuc" required></div>
+                </div>
+                <div class="mb-4"><label class="form-label">Lý do</label><textarea class="form-control" name="ly_do" rows="3" required></textarea></div>
+                <button type="submit" class="btn-submit" style="background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);"><i class="fas fa-paper-plane me-2"></i>Gửi Khai Báo</button>
+            </form>
+        </div>
+    </div>
+    
+    <div class="text-center mt-4 pb-5">
+        <a href="/users/dashboard/" class="text-secondary text-decoration-none fw-bold small"><i class="fas fa-arrow-left me-1"></i> Quay về Dashboard</a>
+    </div>
+</div>
+
+<script>
+    function switchForm(type) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content-area').forEach(c => c.classList.remove('active'));
+        document.getElementById(`btn-${type}`).classList.add('active');
+        document.getElementById(`form-${type}`).classList.add('active');
+    }
+
+    // 🔥 API LOAD DATA TỰ ĐỘNG
+    async function loadUserData() {
+        try {
+            const res = await fetch('/api/dashboard-data/');
+            const data = await res.json();
+            
+            // Điền địa chỉ vào ô Readonly
+            const inputAddr = document.getElementById('auto_thuong_tru');
+            const lblMaHo = document.getElementById('lbl_ma_ho');
+
+            if (data.dia_chi_thuong_tru) {
+                inputAddr.value = data.dia_chi_thuong_tru;
+                lblMaHo.innerText = data.ma_ho || '---';
+            } else {
+                inputAddr.value = "Không tìm thấy dữ liệu hộ khẩu";
+            }
+        } catch (e) { console.error(e); }
+    }
+
+    // Chạy khi trang vừa load
+    window.onload = loadUserData;
+
+    async function submitForm(e, type) {
+        e.preventDefault();
+        const form = e.target;
+        const btn = form.querySelector('button[type="submit"]');
+        const originalText = btn.innerHTML;
+
+        // Validate ngày
+        const start = new Date(form.ngay_bat_dau.value);
+        const end = new Date(form.ngay_ket_thuc.value);
+        if (end <= start) { Swal.fire('Lỗi ngày tháng', 'Ngày kết thúc phải SAU ngày bắt đầu!', 'warning'); return; }
+
+        const data = {
+            ngay_bat_dau: form.ngay_bat_dau.value,
+            ngay_ket_thuc: form.ngay_ket_thuc.value,
+            ly_do: form.ly_do.value,
+            trang_thai: 'ChoDuyet'
+        };
+
+        if (type === 'tam-tru') {
+            data.dia_chi_thuong_tru_goc = form.dia_chi_thuong_tru_goc.value; // Lấy giá trị từ ô readonly
+            data.dia_chi_tam_tru = form.dia_chi.value;
+        } else {
+            data.noi_den = form.noi_den.value;
+        }
+
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Đang xử lý...';
+
+        try {
+            const res = await fetch(`/api/${type}/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (res.ok) {
+                Swal.fire('Thành công!', 'Hồ sơ đã được gửi.', 'success').then(() => window.location.href = '/api/cong-dan/lich-su-cu-tru/');
+            } else {
+                Swal.fire('Lỗi', result.detail || JSON.stringify(result), 'error');
+            }
+        } catch (err) { Swal.fire('Lỗi kết nối', 'Không thể kết nối server', 'error'); } 
+        finally { btn.disabled = false; btn.innerHTML = originalText; }
+    }
+</script>
+{% endblock %}

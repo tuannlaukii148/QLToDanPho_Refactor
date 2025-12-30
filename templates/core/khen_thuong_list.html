@@ -1,0 +1,261 @@
+{% extends 'base.html' %}
+{% block title %}Quản lý Khen Thưởng{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2 style="color: #8e44ad; border-bottom: 2px solid #8e44ad; padding-bottom: 10px; margin-bottom: 20px;">
+        🏆 Khen Thưởng & Khuyến Học
+    </h2>
+
+    <div id="formUpload" style="background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 30px; border-left: 5px solid #8e44ad;">
+        <h3 style="margin-top: 0; color: #2c3e50;">📸 Gửi Minh Chứng Thành Tích</h3>
+        <p style="color: gray; font-size: 14px; margin-bottom: 20px;">Vui lòng nhập ID cá nhân và tải ảnh giấy khen/thành tích để Tổ dân phố xét duyệt.</p>
+        
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;">
+            <div style="flex: 1; min-width: 150px;">
+                <label style="display: block; margin-bottom: 5px; font-weight: bold; color: #34495e;">ID Nhân Khẩu</label>
+                <input type="number" id="tv_id" placeholder="Nhập ID..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+            </div>
+            
+            <div style="flex: 2; min-width: 200px;">
+                <label style="display: block; margin-bottom: 5px; font-weight: bold; color: #34495e;">Loại Phần Thưởng</label>
+                <select id="pt_id" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+                    <option value="">-- Đang tải danh mục... --</option>
+                </select>
+            </div>
+
+            <div style="flex: 2; min-width: 200px;">
+                <label style="display: block; margin-bottom: 5px; font-weight: bold; color: #34495e;">Ảnh Minh Chứng</label>
+                <input type="file" id="fileInput" accept="image/*" style="width: 100%; padding: 7px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;">
+            </div>
+
+            <div style="flex: 2; min-width: 200px;">
+                <label style="display: block; margin-bottom: 5px; font-weight: bold; color: #34495e;">Đợt Phát</label>
+                <input type="text" id="dotPhat" placeholder="VD: Trung Thu 2025" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+            </div>
+
+            <button onclick="uploadMinhChung()" style="padding: 10px 25px; background: #8e44ad; color: white; border: none; border-radius: 5px; cursor: pointer; height: 42px; font-weight: bold; transition: 0.3s;">
+                🚀 Gửi Ngay
+            </button>
+        </div>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <h3 style="color: #2c3e50; margin: 0;">📜 Lịch Sử Đăng Ký & Nhận Quà</h3>
+        
+        <div id="adminControls" style="display: none;">
+            <a href="{% url 'export_khen_thuong' %}" class="btn-excel">
+                🖨️ Xuất Danh Sách (Excel)
+            </a>
+        </div>
+    </div>
+
+    <div style="overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+        <table border="1" cellpadding="12" style="width: 100%; border-collapse: collapse; min-width: 900px;">
+            <thead>
+                <tr style="background: #34495e; color: white;">
+                    <th>Thời Gian</th>
+                    <th>Đợt Phát</th>
+                    <th>Người Nhận</th>
+                    <th>Phần Quà</th>
+                    <th>Minh Chứng</th>
+                    <th>Trạng Thái</th>
+                    <th style="text-align: center;">Hành Động</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="7" style="text-align: center;">Đang tải dữ liệu...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    /* CSS CHO NÚT EXCEL */
+    .btn-excel {
+        display: inline-block;
+        background: #217346; /* Màu xanh đặc trưng của Excel */
+        color: white; 
+        padding: 10px 20px; 
+        border-radius: 5px; 
+        font-weight: bold; 
+        text-decoration: none;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        transition: transform 0.2s;
+    }
+    .btn-excel:hover {
+        background: #1e6b40;
+        transform: translateY(-2px);
+    }
+</style>
+
+<script>
+    // --- 1. CONFIG & QUYỀN HẠN ---
+    const isManager = "{{ user.is_staff|yesno:'true,false' }}" === "true" || 
+                      "{{ user.profile.role }}" === "manager";
+    
+    // 🔥 HIỆN NÚT EXCEL NẾU LÀ ADMIN
+    if (isManager) {
+        document.getElementById('adminControls').style.display = 'block';
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // --- 2. LOAD DATA ---
+    async function loadDanhMuc() {
+        try {
+            const res = await fetch('/api/danh-muc-phan-thuong/');
+            const data = await res.json();
+            const list = data.results ? data.results : data;
+            
+            const select = document.getElementById('pt_id');
+            select.innerHTML = '<option value="">-- Chọn phần thưởng --</option>';
+            list.forEach(item => {
+                select.innerHTML += `<option value="${item.id}">${item.ten_phan_thuong} (${item.gia_tri.toLocaleString()}đ)</option>`;
+            });
+        } catch (e) { console.error(e); }
+    }
+
+    async function loadLichSu() {
+        try {
+            const res = await fetch('/api/lich-su-phan-thuong/');
+            const data = await res.json();
+            const list = data.results ? data.results : data;
+
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px; color: gray;">Chưa có dữ liệu nào.</td></tr>';
+                return;
+            }
+
+            list.forEach(item => {
+                let minhChungLink = item.minh_chung 
+                    ? `<a href="${item.minh_chung}" target="_blank" style="color: #3498db; text-decoration: none; font-weight: bold;">📷 Xem ảnh</a>` 
+                    : '<span style="color: gray; font-style: italic;">Không có</span>';
+
+                let trangThaiBadge = '';
+                let btnAction = '';
+
+                if (item.trang_thai === 'ChuaNhan') {
+                    trangThaiBadge = '<span style="background: #f1c40f; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px;">⏳ Chờ duyệt</span>';
+                    
+                    if (isManager) {
+                        btnAction = `<button onclick="duyetQua(${item.id})" style="background: #27ae60; color: white; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight: bold;">✅ Duyệt</button>`;
+                    } else {
+                        btnAction = '<span style="color: gray; font-size: 12px;">(Đang chờ)</span>';
+                    }
+
+                } else {
+                    trangThaiBadge = '<span style="background: #27ae60; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px;">✔ Đã nhận</span>';
+                    btnAction = '<span style="color: #27ae60; font-weight: bold;">✓ Hoàn tất</span>';
+                }
+
+                const row = `
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td>${item.ngay_cap_phat || 'Hôm nay'}</td>
+                        <td style="font-weight: 500;">${item.dot_phat}</td>
+                        <td style="color: #2c3e50; font-weight: bold;">${item.ten_thanh_vien || ('ID: ' + item.thanh_vien)}</td>
+                        <td>${item.ten_phan_thuong || ('ID: ' + item.phan_thuong)}</td>
+                        <td>${minhChungLink}</td>
+                        <td style="text-align: center;">${trangThaiBadge}</td>
+                        <td style="text-align: center;">${btnAction}</td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+        } catch (e) { console.error(e); }
+    }
+
+    // --- 3. UPLOAD (SWEETALERT2 TOAST) ---
+    async function uploadMinhChung() {
+        const tvId = document.getElementById('tv_id').value;
+        const ptId = document.getElementById('pt_id').value;
+        const dot = document.getElementById('dotPhat').value;
+        const fileInput = document.getElementById('fileInput');
+
+        if (!tvId || !ptId || !dot) return Swal.fire('Thiếu thông tin', 'Vui lòng điền đầy đủ các ô!', 'warning');
+
+        const formData = new FormData();
+        formData.append('thanh_vien', tvId);
+        formData.append('phan_thuong', ptId);
+        formData.append('dot_phat', dot);
+        if (fileInput.files.length > 0) {
+            formData.append('minh_chung', fileInput.files[0]);
+        }
+
+        try {
+            const csrftoken = getCookie('csrftoken');
+            const res = await fetch('/api/lich-su-phan-thuong/', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrftoken },
+                body: formData
+            });
+
+            if (res.ok) {
+                showSuccess("Đã gửi minh chứng thành công!");
+                loadLichSu();
+                document.getElementById('dotPhat').value = '';
+                document.getElementById('fileInput').value = '';
+            } else {
+                const err = await res.json();
+                if (err.thanh_vien && err.thanh_vien[0].includes("Invalid pk")) {
+                    Swal.fire('Sai ID Nhân Khẩu', 'Không tìm thấy người dân có ID này. Vui lòng kiểm tra lại trang Nhân Khẩu.', 'error');
+                } else {
+                    Swal.fire('Lỗi gửi đơn', JSON.stringify(err), 'error');
+                }
+            }
+        } catch (e) { showError("Lỗi kết nối server!"); }
+    }
+
+    // --- 4. DUYỆT ĐƠN (SWEETALERT2 CONFIRM) ---
+    async function duyetQua(id) {
+        const result = await Swal.fire({
+            title: 'Xác nhận duyệt?',
+            text: "Bạn xác nhận phần quà này sẽ được trao cho người dân?",
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#27ae60',
+            cancelButtonColor: '#d33',
+            confirmButtonText: 'Đúng, Duyệt ngay!',
+            cancelButtonText: 'Hủy bỏ'
+        });
+
+        if (!result.isConfirmed) return;
+
+        try {
+            const csrftoken = getCookie('csrftoken');
+            const res = await fetch(`/api/lich-su-phan-thuong/${id}/duyet/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrftoken,
+                    'Content-Type': 'application/json'
+                }
+            });
+            if (res.ok) {
+                Swal.fire('Đã duyệt!', 'Trạng thái đã cập nhật thành công.', 'success');
+                loadLichSu();
+            } else {
+                Swal.fire('Thất bại', 'Bạn không có quyền duyệt hoặc đơn bị lỗi.', 'error');
+            }
+        } catch (e) { showError("Lỗi kết nối!"); }
+    }
+
+    loadDanhMuc();
+    loadLichSu();
+</script>
+{% endblock %}

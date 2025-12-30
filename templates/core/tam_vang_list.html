@@ -1,0 +1,231 @@
+{% extends 'base.html' %}
+{% block title %}Quản Lý Tạm Vắng{% endblock %}
+
+{% block content %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<style>
+    /* STYLE CHUNG */
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    
+    /* GRADIENT TÍM */
+    .header-section {
+        background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+        padding: 40px 0 90px 0; color: white; border-radius: 0 0 30px 30px; margin-bottom: -60px;
+    }
+
+    .glass-stat {
+        background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px;
+        padding: 12px 20px; min-width: 160px; display: flex; align-items: center; gap: 15px;
+        transition: transform 0.2s;
+    }
+    .glass-stat:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.25); }
+    .glass-icon { font-size: 1.8rem; opacity: 0.9; }
+
+    .main-container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .content-card { background: white; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.08); padding: 30px; min-height: 600px; }
+
+    /* TOOLBAR */
+    .toolbar { display: flex; gap: 15px; align-items: center; margin-bottom: 25px; }
+    .search-wrapper {
+        background: #f1f5f9; border-radius: 50px; padding: 10px 20px;
+        display: flex; align-items: center; flex-grow: 1; max-width: 400px;
+        border: 2px solid transparent; transition: all 0.3s;
+    }
+    .search-wrapper:focus-within { background: white; border-color: #8b5cf6; box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.1); }
+    .search-input { border: none; background: transparent; outline: none; width: 100%; margin-left: 10px; color: #334155; font-weight: 500; }
+
+    /* NÚT REFRESH TÍM */
+    .btn-refresh {
+        width: 45px; height: 45px; border-radius: 50%; border: none;
+        background: white; color: #64748b;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; transition: all 0.3s ease;
+    }
+    .btn-refresh:hover {
+        background: #8b5cf6; color: white; transform: rotate(180deg);
+        box-shadow: 0 5px 15px rgba(139, 92, 246, 0.3); border-color: #8b5cf6;
+    }
+
+    /* DATA CARD */
+    .data-card { background: white; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; margin-bottom: 15px; display: flex; align-items: center; flex-wrap: wrap; gap: 20px; transition: all 0.2s ease; }
+    .data-card:hover { transform: translateY(-4px); box-shadow: 0 15px 30px rgba(0,0,0,0.08); border-color: #8b5cf6; }
+
+    .avatar-box { width: 50px; height: 50px; background: #f3e8ff; color: #9333ea; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.3rem; flex-shrink: 0; }
+
+    .col-info { flex: 2; min-width: 200px; }
+    .col-meta { flex: 2; min-width: 220px; }
+    .col-status { flex: 1; text-align: right; min-width: 150px; }
+
+    .lbl { font-size: 0.75rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 4px; }
+    .val { font-size: 0.95rem; color: #1e293b; font-weight: 600; }
+    .val-hl { color: #7c3aed; }
+
+    .badge-pill { padding: 6px 14px; border-radius: 30px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .bg-wait { background: #fff7ed; color: #c2410c; border: 1px solid #ffedd5; }
+    .bg-ok { background: #f0fdf4; color: #15803d; border: 1px solid #dcfce7; }
+    .bg-fail { background: #fef2f2; color: #b91c1c; border: 1px solid #fee2e2; }
+
+    .btn-action { width: 38px; height: 38px; border-radius: 50%; border: none; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; cursor: pointer; margin-left: 8px; }
+    .btn-yes { background: #dcfce7; color: #166534; }
+    .btn-yes:hover { transform: scale(1.1); background: #166534; color: white; }
+    .btn-no { background: #fee2e2; color: #991b1b; }
+    .btn-no:hover { transform: scale(1.1); background: #991b1b; color: white; }
+
+    /* EMPTY STATE ĐẸP */
+    .empty-state { text-align: center; padding: 60px 0; display: none; }
+    .empty-state i { font-size: 4rem; margin-bottom: 15px; color: #e2e8f0; }
+    .empty-state h5 { color: #94a3b8; font-weight: 600; }
+</style>
+
+<div class="header-section">
+    <div class="main-container">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+            <div>
+                <h2 class="fw-bold mb-1"><i class="fas fa-plane-departure me-2"></i>Quản Lý Tạm Vắng</h2>
+                <p class="opacity-75 mb-0">Kiểm duyệt hồ sơ khai báo vắng mặt</p>
+            </div>
+            <div class="d-flex gap-3">
+                <div class="glass-stat">
+                    <i class="fas fa-layer-group glass-icon"></i>
+                    <div><div class="small opacity-75">Tổng hồ sơ</div><div class="fw-bold fs-5" id="total-cnt">0</div></div>
+                </div>
+                <div class="glass-stat">
+                    <i class="fas fa-hourglass-half glass-icon text-warning"></i>
+                    <div><div class="small opacity-75">Cần xử lý</div><div class="fw-bold fs-5" id="pending-cnt">0</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="content-card">
+        <div class="toolbar">
+            <div class="search-wrapper">
+                <i class="fas fa-search text-muted"></i>
+                <input type="text" id="searchInput" class="search-input" placeholder="Tìm tên, CCCD..." onkeyup="filterData()">
+            </div>
+            <button class="btn-refresh" onclick="loadData()" title="Làm mới">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+
+        <div id="dataList">
+            <div class="text-center py-5 text-muted"><i class="fas fa-circle-notch fa-spin fa-2x"></i><p class="mt-2">Đang tải...</p></div>
+        </div>
+
+        <div id="emptyState" class="empty-state">
+            <i class="fas fa-inbox"></i>
+            <h5>Chưa có dữ liệu</h5>
+        </div>
+    </div>
+</div>
+
+<script>
+    let allData = [];
+
+    async function loadData() {
+        document.getElementById('dataList').innerHTML = '<div class="text-center py-5 text-muted"><i class="fas fa-circle-notch fa-spin fa-2x"></i></div>';
+        try {
+            const res = await fetch('/api/tam-vang/');
+            const data = await res.json();
+            allData = data.results ? data.results : data;
+            renderList(allData);
+        } catch (e) { console.error(e); }
+    }
+
+    function renderList(list) {
+        const container = document.getElementById('dataList');
+        const empty = document.getElementById('emptyState');
+        
+        document.getElementById('total-cnt').innerText = list.length;
+        document.getElementById('pending-cnt').innerText = list.filter(i => i.trang_thai === 'ChoDuyet').length;
+
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+            empty.style.display = 'block';
+        } else {
+            empty.style.display = 'none';
+
+            list.forEach(item => {
+                const name = item.thanh_vien?.ho_ten || 'Không rõ';
+                const cccd = item.thanh_vien?.cccd || '---';
+                const avatar = name.charAt(0).toUpperCase();
+
+                let badge = '', actions = '';
+                if (item.trang_thai === 'ChoDuyet') {
+                    badge = '<span class="badge-pill bg-wait"><i class="fas fa-clock me-1"></i> Chờ duyệt</span>';
+                    actions = `
+                        <button class="btn-action btn-yes" onclick="confirmAction(${item.id}, 'DaDuyet')" title="Duyệt"><i class="fas fa-check"></i></button>
+                        <button class="btn-action btn-no" onclick="confirmAction(${item.id}, 'TuChoi')" title="Từ chối"><i class="fas fa-times"></i></button>
+                    `;
+                } else if (item.trang_thai === 'DaDuyet') {
+                    badge = '<span class="badge-pill bg-ok"><i class="fas fa-check-circle me-1"></i> Đã duyệt</span>';
+                    actions = '<small class="text-muted fw-bold"><i class="fas fa-check-double text-success"></i> Xong</small>';
+                } else {
+                    badge = '<span class="badge-pill bg-fail"><i class="fas fa-ban me-1"></i> Từ chối</span>';
+                    actions = '<small class="text-muted fw-bold">Đã hủy</small>';
+                }
+
+                const html = `
+                <div class="data-card">
+                    <div class="avatar-box">${avatar}</div>
+                    <div class="col-info">
+                        <div class="val fs-5">${name}</div>
+                        <div class="small text-muted"><i class="far fa-id-card me-1"></i>${cccd}</div>
+                    </div>
+                    <div class="col-meta">
+                        <div class="lbl">Nơi đến</div>
+                        <div class="val val-hl mb-1"><i class="fas fa-map-pin me-1"></i>${item.noi_den}</div>
+                        <div class="d-flex align-items-center gap-2 small text-muted fw-bold">
+                            <span>${item.ngay_bat_dau}</span> <i class="fas fa-arrow-right text-secondary"></i> <span>${item.ngay_ket_thuc}</span>
+                        </div>
+                    </div>
+                    <div class="col-meta d-none d-lg-block">
+                        <div class="lbl">Lý do</div>
+                        <div class="val small fw-normal fst-italic text-muted">"${item.ly_do}"</div>
+                    </div>
+                    <div class="col-status">
+                        <div class="mb-2">${badge}</div>
+                        <div>${actions}</div>
+                    </div>
+                </div>`;
+                container.innerHTML += html;
+            });
+        }
+    }
+
+    function confirmAction(id, status) {
+        Swal.fire({
+            title: status === 'DaDuyet' ? 'Duyệt hồ sơ?' : 'Từ chối hồ sơ?',
+            icon: status === 'DaDuyet' ? 'question' : 'warning',
+            showCancelButton: true,
+            confirmButtonColor: status === 'DaDuyet' ? '#166534' : '#991b1b',
+            confirmButtonText: 'Xác nhận'
+        }).then((res) => { if (res.isConfirmed) apiAction(id, status); });
+    }
+
+    async function apiAction(id, status) {
+        const res = await fetch(`/api/tam-vang/${id}/duyet/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+            body: JSON.stringify({ trang_thai: status })
+        });
+        if (res.ok) { Swal.fire('Xong!', 'Đã cập nhật.', 'success'); loadData(); }
+    }
+
+    function filterData() {
+        const term = document.getElementById('searchInput').value.toLowerCase();
+        const filtered = allData.filter(i => (i.thanh_vien?.ho_ten || '').toLowerCase().includes(term));
+        renderList(filtered);
+    }
+
+    loadData();
+</script>
+{% endblock %}

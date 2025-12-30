@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}Quản lý Nhân Khẩu{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #2980b9;">👥 Danh Sách Nhân Khẩu</h2>
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="searchInput" placeholder="Tìm tên, CCCD..." style="padding: 10px; width: 300px; border: 1px solid #ddd; border-radius: 5px;">
+            <button onclick="loadData()" style="padding: 10px 20px; background: #3498db; color: white; border: none; cursor: pointer; border-radius: 5px;">🔍 Tìm</button>
+        </div>
+    </div>
+
+    <div style="overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+        <table border="1" cellpadding="12" style="width: 100%; border-collapse: collapse; min-width: 900px;">
+            <thead>
+                <tr style="background: #34495e; color: white;">
+                    <th>ID</th>
+                    <th>Họ Tên</th>
+                    <th>Ngày Sinh</th>
+                    <th>Giới Tính</th>
+                    <th>CCCD</th>
+                    <th>Thuộc Hộ</th>
+                    <th>Quan Hệ</th>
+                    <th style="text-align: center;">Trạng Thái</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="8" style="text-align: center;">Đang tải dữ liệu...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // --- 1. LẤY DATA TỪ API ---
+    async function loadData() {
+        const query = document.getElementById('searchInput').value;
+        // Nếu có tìm kiếm thì thêm ?search=...
+        const url = query ? `/api/thanh-vien/?search=${query}` : '/api/thanh-vien/';
+        
+        try {
+            const response = await fetch(url);
+            const data = await response.json();
+            const list = data.results ? data.results : data;
+            
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px;">Không tìm thấy nhân khẩu nào.</td></tr>';
+                return;
+            }
+
+            list.forEach(tv => {
+                // Xử lý hiển thị giới tính
+                let genderIcon = tv.gioi_tinh === 'Nam' ? '👨' : '👩';
+                
+                // Xử lý hiển thị Hộ
+                let hoKhau = tv.ho_gia_dinh 
+                    ? `<span style="color:#d35400; font-weight:bold;">${tv.ho_gia_dinh}</span>` 
+                    : '<span style="color:gray; font-style:italic;">Chưa nhập khẩu</span>';
+
+                // Màu trạng thái
+                let statusColor = 'green';
+                if (tv.trang_thai === 'TamTru') statusColor = 'orange';
+                if (tv.trang_thai === 'TamVang') statusColor = 'red';
+                if (tv.trang_thai === 'DaMat') statusColor = 'gray';
+
+                const row = `
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td>${tv.id}</td>
+                        <td style="font-weight: bold; color: #2c3e50;">${tv.ho_ten}</td>
+                        <td>${tv.ngay_sinh || ''}</td>
+                        <td style="text-align: center;">${genderIcon} ${tv.gioi_tinh}</td>
+                        <td>${tv.cccd || ''}</td>
+                        <td>${hoKhau}</td>
+                        <td>${tv.quan_he_chu_ho}</td>
+                        <td style="text-align: center;">
+                            <span style="color: ${statusColor}; font-weight: bold; border: 1px solid ${statusColor}; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
+                                ${tv.trang_thai}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+        } catch (e) {
+            console.error(e);
+            // Sử dụng SweetAlert2 thay vì alert
+            Swal.fire('Lỗi', 'Không thể tải dữ liệu nhân khẩu.', 'error');
+        }
+    }
+
+    // Load ngay khi vào trang
+    loadData();
+</script>
+{% endblock %}

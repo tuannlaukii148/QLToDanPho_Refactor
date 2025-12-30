@@ -1,0 +1,330 @@
+{% extends 'base.html' %}
+{% block title %}Lịch Sử Cư Trú{% endblock %}
+
+{% block content %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<style>
+    /* --- 1. CSS GIAO DIỆN PREMIUM --- */
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+
+    /* Header Gradient */
+    .header-bg {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 40px 0 90px 0;
+        border-radius: 0 0 30px 30px;
+        color: white;
+        margin-bottom: -60px;
+    }
+
+    /* Thẻ thống kê kính mờ */
+    .stat-glass {
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(5px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 10px 20px;
+        color: white;
+        min-width: 140px;
+        display: flex; align-items: center; gap: 15px;
+        transition: transform 0.2s;
+    }
+    .stat-glass:hover { transform: translateY(-3px); }
+    .stat-glass i { font-size: 1.5rem; opacity: 0.8; }
+
+    /* Main Card */
+    .main-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 15px 40px rgba(0,0,0,0.08);
+        padding: 30px;
+        min-height: 500px;
+        max-width: 1100px;
+        margin: 0 auto;
+        position: relative;
+    }
+
+    /* Custom Tabs (Nút chuyển Tab) */
+    .nav-pills-custom {
+        background: #f1f5f9;
+        padding: 5px;
+        border-radius: 12px;
+        display: inline-flex;
+    }
+    .tab-btn {
+        color: #64748b;
+        font-weight: 600;
+        padding: 10px 25px;
+        border-radius: 10px;
+        transition: all 0.2s;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+    }
+    .tab-btn:hover { color: #4f46e5; background: #e2e8f0; }
+    
+    /* Trạng thái Active của Tab */
+    .tab-btn.active {
+        background-color: #fff;
+        color: #4f46e5;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    }
+
+    /* Hàng dữ liệu (Row) */
+    .data-row {
+        display: flex;
+        align-items: center;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 18px;
+        margin-bottom: 15px;
+        transition: transform 0.2s;
+    }
+    .data-row:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+        border-color: #cbd5e1;
+    }
+
+    /* Các thành phần con */
+    .icon-box {
+        width: 45px; height: 45px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.2rem;
+        flex-shrink: 0;
+        margin-right: 20px;
+    }
+    .bg-blue-light { background: #e0f2fe; color: #0284c7; }
+    .bg-purple-light { background: #f3e8ff; color: #9333ea; }
+
+    .info-col { flex-grow: 1; }
+    .date-col { min-width: 250px; text-align: center; }
+    .status-col { min-width: 130px; text-align: right; }
+
+    /* Timeline & Badge */
+    .timeline-badge {
+        background: #f8fafc;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        color: #475569;
+        font-weight: 600;
+        display: inline-flex; align-items: center; gap: 8px;
+    }
+
+    .status-pill {
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .st-wait { background: #ffedd5; color: #c2410c; }
+    .st-ok { background: #dcfce7; color: #15803d; }
+    .st-fail { background: #fee2e2; color: #b91c1c; }
+
+    /* Empty State (Sửa lỗi icon đen) */
+    .empty-state {
+        text-align: center;
+        padding: 80px 0;
+        color: #cbd5e1; /* Màu xám nhạt tinh tế */
+        display: none; /* Mặc định ẩn */
+    }
+    .empty-state.show { display: block; } /* Class kích hoạt hiện */
+    .empty-state i { font-size: 4rem; margin-bottom: 15px; opacity: 0.5; }
+
+    /* Ẩn hiện nội dung tab */
+    .tab-content-area { display: none; animation: fadeIn 0.3s ease; }
+    .tab-content-area.active { display: block; }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+
+<div class="header-bg">
+    <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fas fa-history me-2"></i>Lịch Sử Cư Trú</h2>
+            <p class="mb-0 opacity-75">Theo dõi trạng thái hồ sơ cá nhân</p>
+        </div>
+        
+        <div class="d-flex gap-3">
+            <div class="stat-glass">
+                <i class="fas fa-file-alt"></i>
+                <div>
+                    <div class="small opacity-75">Tổng đơn</div>
+                    <div class="fw-bold fs-5 lh-1" id="total-cnt">0</div>
+                </div>
+            </div>
+            <div class="stat-glass">
+                <i class="fas fa-check-circle text-warning"></i>
+                <div>
+                    <div class="small opacity-75">Đã duyệt</div>
+                    <div class="fw-bold fs-5 lh-1" id="approved-cnt">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="main-card">
+        
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="nav-pills-custom">
+                <button class="tab-btn active" onclick="switchTab('tamtru')" id="btn-tamtru">
+                    <i class="fas fa-home me-2"></i>Tạm Trú
+                </button>
+                <button class="tab-btn" onclick="switchTab('tamvang')" id="btn-tamvang">
+                    <i class="fas fa-plane-departure me-2"></i>Tạm Vắng
+                </button>
+            </div>
+
+            <a href="/users/dashboard/" class="btn btn-outline-secondary btn-sm rounded-pill fw-bold border-2 px-3">
+                <i class="fas fa-arrow-left me-1"></i> Dashboard
+            </a>
+        </div>
+
+        <div id="view-tamtru" class="tab-content-area active">
+            <div id="list-tamtru"></div>
+            <div id="empty-tamtru" class="empty-state">
+                <i class="fas fa-folder-open"></i>
+                <h6 class="fw-bold">Chưa có hồ sơ tạm trú nào</h6>
+            </div>
+        </div>
+
+        <div id="view-tamvang" class="tab-content-area">
+            <div id="list-tamvang"></div>
+            <div id="empty-tamvang" class="empty-state">
+                <i class="fas fa-plane-slash"></i>
+                <h6 class="fw-bold">Chưa có hồ sơ tạm vắng nào</h6>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // 1. Logic chuyển Tab thủ công (Không cần Bootstrap JS)
+    function switchTab(tabName) {
+        // Xóa class active ở nút
+        document.getElementById('btn-tamtru').classList.remove('active');
+        document.getElementById('btn-tamvang').classList.remove('active');
+        
+        // Ẩn tất cả nội dung
+        document.getElementById('view-tamtru').classList.remove('active');
+        document.getElementById('view-tamvang').classList.remove('active');
+
+        // Kích hoạt tab được chọn
+        if (tabName === 'tamtru') {
+            document.getElementById('btn-tamtru').classList.add('active');
+            document.getElementById('view-tamtru').classList.add('active');
+        } else {
+            document.getElementById('btn-tamvang').classList.add('active');
+            document.getElementById('view-tamvang').classList.add('active');
+        }
+    }
+
+    // 2. Các hàm render giao diện (Giữ nguyên)
+    function getStatusBadge(status) {
+        if (status === 'DaDuyet') return '<span class="status-pill st-ok"><i class="fas fa-check me-1"></i>Đã duyệt</span>';
+        if (status === 'TuChoi') return '<span class="status-pill st-fail"><i class="fas fa-times me-1"></i>Từ chối</span>';
+        return '<span class="status-pill st-wait"><i class="fas fa-clock me-1"></i>Chờ xử lý</span>';
+    }
+
+    function renderTamTruRow(item) {
+        return `
+        <div class="data-row">
+            <div class="icon-box bg-blue-light"><i class="fas fa-file-contract"></i></div>
+            <div class="info-col">
+                <div class="fw-bold text-dark">Mã đơn #${item.id}</div>
+                <div class="small text-muted"><i class="fas fa-map-marker-alt text-danger me-1"></i>${item.dia_chi_tam_tru}</div>
+                <div class="small text-muted fst-italic mt-1">"${item.ly_do}"</div>
+            </div>
+            <div class="date-col d-none d-md-block">
+                <div class="timeline-badge">
+                    <span>${item.ngay_bat_dau}</span> <i class="fas fa-arrow-right small text-muted"></i> <span>${item.ngay_ket_thuc}</span>
+                </div>
+            </div>
+            <div class="status-col">
+                ${getStatusBadge(item.trang_thai)}
+            </div>
+        </div>`;
+    }
+
+    function renderTamVangRow(item) {
+        return `
+        <div class="data-row">
+            <div class="icon-box bg-purple-light"><i class="fas fa-plane-departure"></i></div>
+            <div class="info-col">
+                <div class="fw-bold text-dark">Mã đơn #${item.id}</div>
+                <div class="small text-muted"><i class="fas fa-map-pin text-primary me-1"></i>Đến: ${item.noi_den}</div>
+                <div class="small text-muted fst-italic mt-1">"${item.ly_do}"</div>
+            </div>
+            <div class="date-col d-none d-md-block">
+                <div class="timeline-badge">
+                    <span>${item.ngay_bat_dau}</span> <i class="fas fa-plane small text-primary mx-1"></i> <span>${item.ngay_ket_thuc}</span>
+                </div>
+            </div>
+            <div class="status-col">
+                ${getStatusBadge(item.trang_thai)}
+            </div>
+        </div>`;
+    }
+
+    // 3. Load Data & Xử lý ẩn hiện Empty State
+    async function loadData() {
+        let total = 0; let approved = 0;
+
+        try {
+            // Fetch Tạm Trú
+            const res1 = await fetch('/api/tam-tru/');
+            const data1 = await res1.json();
+            const list1 = data1.results || data1;
+            const con1 = document.getElementById('list-tamtru');
+            const emp1 = document.getElementById('empty-tamtru');
+
+            con1.innerHTML = '';
+            if (list1.length > 0) {
+                emp1.classList.remove('show'); // Ẩn icon rỗng
+                list1.forEach(item => {
+                    total++;
+                    if(item.trang_thai === 'DaDuyet') approved++;
+                    con1.innerHTML += renderTamTruRow(item);
+                });
+            } else {
+                emp1.classList.add('show'); // Hiện icon rỗng
+            }
+
+            // Fetch Tạm Vắng
+            const res2 = await fetch('/api/tam-vang/');
+            const data2 = await res2.json();
+            const list2 = data2.results || data2;
+            const con2 = document.getElementById('list-tamvang');
+            const emp2 = document.getElementById('empty-tamvang');
+
+            con2.innerHTML = '';
+            if (list2.length > 0) {
+                emp2.classList.remove('show'); // Ẩn icon rỗng
+                list2.forEach(item => {
+                    total++;
+                    if(item.trang_thai === 'DaDuyet') approved++;
+                    con2.innerHTML += renderTamVangRow(item);
+                });
+            } else {
+                emp2.classList.add('show'); // Hiện icon rỗng
+            }
+
+            // Update Stats
+            document.getElementById('total-cnt').innerText = total;
+            document.getElementById('approved-cnt').innerText = approved;
+
+        } catch(e) { console.error(e); }
+    }
+
+    loadData();
+</script>
+{% endblock %}
